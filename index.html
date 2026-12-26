@@ -145,8 +145,8 @@ const makeSounds = ctx => SOUNDS.map((_, s) => GAINS.map((_, level) => makeSound
    Clicks are booked a moment ahead on the audio clock, so a busy screen or a
    late timer cannot move them. */
 class Scheduler {
-  constructor(ctx, sounds, settings, startTime, out = ctx.destination) {
-    Object.assign(this, { ctx, out, sounds, settings, next: startTime, booked: 0, index: 0, part: 0,
+  constructor(ctx, sounds, settings, startTime) {
+    Object.assign(this, { ctx, sounds, settings, next: startTime, booked: 0, index: 0, part: 0,
       sub: settings.sub, tempo: settings.tempo, beats: settings.beats, playing: [], onBeat: () => {} });
   }
   set(settings) {
@@ -182,7 +182,7 @@ class Scheduler {
     this.playing.at(-1)?.gain.gain.setTargetAtTime(0, time, .001);  // a long sound cut short must not pop
     const source = this.ctx.createBufferSource(), gain = this.ctx.createGain(), item = { source, gain };
     source.buffer = buffer;
-    source.connect(gain).connect(this.out);
+    source.connect(gain).connect(this.ctx.destination);
     source.onended = () => { gain.disconnect(); this.playing = this.playing.filter(p => p !== item); };
     source.start(time);
     this.playing.push(item);
@@ -216,7 +216,7 @@ function change(part) {
 
 /* ---------- Playing ---------- */
 const AHEAD = .12;                                    // seconds booked in advance
-let ctx, sounds, out, speaker, scheduler = null, starting = false, ticker, wakeLock, sleepTimer, shownBeats = [];
+let ctx, sounds, speaker, scheduler = null, starting = false, ticker, wakeLock, sleepTimer, shownBeats = [];
 
 // A worker's timer keeps its pace when the page is in the background.
 try {
@@ -232,19 +232,13 @@ function plainTimer() {                               // if the browser refuses 
 // With the screen off the page may be woken less often, so book further ahead.
 function tick() { scheduler?.fill(ctx.currentTime + (document.hidden ? 1.5 : AHEAD)); }
 
-/* Phones and tablets silence a page's generated sound when the screen goes off,
-   but let a media player carry on. So there the sound goes through a player. */
+/* Phones and tablets silence a page when the screen goes off, unless it is
+   playing media. So there a silent track plays alongside the clicks. The clicks
+   themselves never go through it: that made them sound wrong on iPhone. */
 function makeSpeaker() {
-  out = ctx.destination; speaker = null;
   if (!matchMedia('(pointer:coarse)').matches) return;
-  speaker = new Audio();
-  if (navigator.audioSession && ctx.createMediaStreamDestination) {   // iPhone and iPad: play the clicks through it
-    out = ctx.createMediaStreamDestination();
-    speaker.srcObject = out.stream;
-  } else {                                            // Android: a silent track marks the page as playing media
-    speaker.src = URL.createObjectURL(silence(10));
-    speaker.loop = true;
-  }
+  speaker = new Audio(URL.createObjectURL(silence(600)));
+  speaker.loop = true;
   speaker.onpause = () => stop();                     // a call, headphones unplugged, or paused from the lock screen
 }
 function silence(seconds) {
@@ -278,8 +272,8 @@ async function start() {
       makeSpeaker();
       ctx.onstatechange = () => { if (scheduler && ctx.state !== 'running') stop(); };  // a call or another app took over
     }
-    await Promise.race([Promise.all([ctx.resume(), speaker?.play().catch(() => { out = ctx.destination; })]), new Promise((_, no) => setTimeout(no, 3000, new Error('the browser did not allow it')))]);
-    scheduler = new Scheduler(ctx, sounds, forAudio(), ctx.currentTime + .05, out);
+    await Promise.race([Promise.all([ctx.resume(), speaker?.play().catch(() => {})]), new Promise((_, no) => setTimeout(no, 3000, new Error('the browser did not allow it')))]);
+    scheduler = new Scheduler(ctx, sounds, forAudio(), ctx.currentTime + .05);
     shownBeats = [];
     scheduler.onBeat = (index, time) => shownBeats.push({ index, time });
     tick(); ticker.postMessage(1); requestAnimationFrame(followBeats); keepAwake(); showOnLockScreen(true);
