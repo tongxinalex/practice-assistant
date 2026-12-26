@@ -296,7 +296,7 @@ async function keepAwake() {
 }
 /** Lights each circle when its click is heard, not when it is booked.
     One timer per beat, and the latency is read only once: checking the audio
-    clock on every frame is suspected of breaking up the sound on iPhone. */
+    clock on every frame made each click stutter on a real iPhone. */
 function lightLater(index, time) {
   const owner = this;
   setTimeout(() => { if (scheduler === owner) light(index); }, max(0, time - ctx.currentTime + latency)*1000);
