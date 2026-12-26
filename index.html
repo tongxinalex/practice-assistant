@@ -7,13 +7,11 @@
 <meta name="claude:search" content="A metronome for violin and viola practice that runs in the browser on phones, tablets and computers. Set the tempo by typing, sliding or picking a marking such as Andante, choose a time signature, subdivision, first-beat accent and one of five click sounds, then press Start. Large blue circles light up on each beat.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
-:root{color-scheme:light dark;
-  --brand:#216bd9;                                /* the app's main colour */
-  --bg:light-dark(#fff,#000);--ink:light-dark(#111,#f5f5f7);--soft:light-dark(#66666b,#a1a1a8);
-  --blue:light-dark(#1b5fc4,#7fb0ff);             /* blue text */
-  --tint:light-dark(#dee9fa,#12284a);--grey:light-dark(#efeff1,#242427);
-  --off:light-dark(#e2e2e5,#38383c);--pick:light-dark(#fff,#636369)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+/* Plain variables, not light-dark(): older tablet browsers do not have it. */
+:root{color-scheme:light;--brand:#216bd9;         /* the app's main colour */
+  --bg:#fff;--ink:#111;--soft:#66666b;--blue:#1b5fc4;--tint:#dee9fa;--grey:#efeff1;--off:#e2e2e5;--pick:#fff;--bad:#c4271b}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;
+  --bg:#000;--ink:#f5f5f7;--soft:#a1a1a8;--blue:#7fb0ff;--tint:#12284a;--grey:#242427;--off:#38383c;--pick:#636369;--bad:#ff8a80}}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.3 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
@@ -27,7 +25,8 @@ button{font:inherit;color:inherit;border:0;margin:0;padding:0 4px;min-height:44p
 
 #lights{height:110px;display:flex;flex-direction:column;justify-content:center;gap:6px}
 #lights div{display:flex;justify-content:center;gap:6px}
-#lights i{flex:0 1 var(--max);aspect-ratio:1;border-radius:50%;background:var(--off)}
+#lights i{flex:0 1 var(--max);border-radius:50%;background:var(--off)}
+#lights i::before{content:"";display:block;padding-top:100%}  /* keeps it round */
 #lights i.first{box-shadow:inset 0 0 0 5px var(--brand)}
 #lights i.on{background:var(--brand)}
 
@@ -52,11 +51,11 @@ button{font:inherit;color:inherit;border:0;margin:0;padding:0 4px;min-height:44p
 .seg button[aria-pressed=true]{background:var(--pick);font-weight:600;box-shadow:0 1px 4px #0003}
 .accent{display:flex;justify-content:space-between;align-items:center;min-height:44px;cursor:pointer}
 #accent{appearance:none;-webkit-appearance:none;margin:0;width:52px;height:32px;border-radius:16px;background:var(--off);cursor:pointer;position:relative;flex:none}
-#accent::after{content:"";position:absolute;inset:2px auto auto 2px;width:28px;height:28px;border-radius:50%;background:#fff;box-shadow:0 1px 4px #0004;transition:translate .15s}
-#accent:checked{background:var(--brand)}#accent:checked::after{translate:20px}
+#accent::after{content:"";position:absolute;top:2px;left:2px;width:28px;height:28px;border-radius:50%;background:#fff;box-shadow:0 1px 4px #0004;transition:transform .15s}
+#accent:checked{background:var(--brand)}#accent:checked::after{transform:translateX(20px)}
 
 footer{position:sticky;bottom:0;background:var(--bg);padding:12px 0 max(12px,env(safe-area-inset-bottom))}
-#error{margin:0 0 8px;font-size:14px;color:light-dark(#c4271b,#ff8a80)}#error:empty{display:none}
+#error{margin:0 0 8px;font-size:14px;color:var(--bad)}#error:empty{display:none}
 #start{width:100%;min-height:64px;border-radius:20px;background:var(--brand);color:#fff;font-size:22px;font-weight:600;
   display:flex;align-items:center;justify-content:center;gap:10px}
 #start svg{width:20px;height:20px;fill:currentColor}
@@ -179,7 +178,7 @@ class Scheduler {
     }
   }
   play(buffer, time) {
-    this.playing.at(-1)?.gain.gain.setTargetAtTime(0, time, .001);  // a long sound cut short must not pop
+    this.playing[this.playing.length - 1]?.gain.gain.setTargetAtTime(0, time, .001);  // a long sound cut short must not pop
     const source = this.ctx.createBufferSource(), gain = this.ctx.createGain(), item = { source, gain };
     source.buffer = buffer;
     source.connect(gain).connect(this.ctx.destination);
