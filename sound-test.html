@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Sound test</title>
+<meta name="robots" content="noindex"><meta name="viewport" content="width=device-width, initial-scale=1">
+<style>:root{color-scheme:light dark}body{margin:auto;max-width:480px;padding:20px;font:17px/1.4 system-ui}
+button{display:block;width:100%;min-height:64px;margin:12px 0;border:0;border-radius:16px;background:#216bd925;color:inherit;font:600 20px system-ui;touch-action:manipulation}
+button[aria-pressed=true]{background:#216bd9;color:#fff}small{color:gray}</style></head><body>
+<h1>Sound test</h1><p>Tap each number and listen for about 10 seconds. Tap it again to stop. Which ones sound right?</p>
+<div id="list"></div><small id="info"></small>
+<script>
+const LENGTHS = [.06,.06,.06,.3,.12];                 // seconds
+const PITCHES = [[1760,1100,800],[900,640,480],[1760,880,660],[2093,1568,1175],[330,240,200]]; // accent, beat, subdivision
+const GAINS = [.9,.55,.25];
+const { sin, exp, PI, min, max, round } = Math;
+const TONES = [
+  (w,t) => (.75*sin(w) + .25*sin(2.76*w)) * exp(-t*75),
+  (w,t) => .7*sin(w)*exp(-t*60) + .3*sin(2.8*w)*exp(-t*160),
+  w => .8*sin(w),
+  (w,t) => .55*sin(w)*exp(-t*12) + .25*sin(2.76*w)*exp(-t*22) + .2*sin(5.4*w)*exp(-t*45),
+  // The drum's pitch drops quickly after the hit, with a little stick noise.
+  (w,t,f,noise) => .8*sin(2*PI*f*(t + (1 - exp(-t*60))/60))*exp(-t*32) + .2*noise*exp(-t*250),
+];
+function makeSound(ctx, sound, level) {
+  const rate = ctx.sampleRate, length = LENGTHS[sound], f = PITCHES[sound][level];
+  const buffer = ctx.createBuffer(1, Math.floor(rate*length), rate), data = buffer.getChannelData(0);
+  let seed = 0x9E3779B9;                              // repeatable noise: the sound is the same every time
+  for (let i = 0; i < data.length; i++) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    const t = i/rate;
+    data[i] = GAINS[level] * TONES[sound](2*PI*f*t, t, f, seed/0xFFFFFFFF*2 - 1) * min(1, t/.0005) * min(1, (length - t)/.005);
+  }
+  return buffer;
+}
+
+const LABELS = ['Sound 1','Sound 2','Sound 3','Sound 4','Sound 5'];
+// 1 as the metronome does now; 2 one looped bar, no booking; 3 booked further ahead; 4 no silent track; 5 plain recording
+const WAYS = [{hint:'interactive',ahead:.12,track:1},{hint:'interactive',bar:1,track:1},{hint:'interactive',ahead:1.5,track:1},{hint:'interactive',ahead:.12,track:0},{file:1}];
+const BEAT = .75, info = document.getElementById('info'), list = document.getElementById('list');
+let current = null, stopNow = () => {};
+if (navigator.audioSession) try { navigator.audioSession.type = 'playback'; } catch {}
+function wav(samples, rate) {
+  const v = new DataView(new ArrayBuffer(44 + samples.length*2)), text = (at, t) => [...t].forEach((c, i) => v.setUint8(at + i, c.charCodeAt(0)));
+  text(0,'RIFF'); v.setUint32(4, 36 + samples.length*2, true); text(8,'WAVEfmt '); v.setUint32(16,16,true); v.setUint16(20,1,true); v.setUint16(22,1,true);
+  v.setUint32(24,rate,true); v.setUint32(28,rate*2,true); v.setUint16(32,2,true); v.setUint16(34,16,true); text(36,'data'); v.setUint32(40,samples.length*2,true);
+  samples.forEach((x, i) => v.setInt16(44 + i*2, x*32767, true));
+  return URL.createObjectURL(new Blob([v], { type: 'audio/wav' }));
+}
+const fake = { sampleRate: 48000, createBuffer: (_, n) => { const d = new Float32Array(n); return { getChannelData: () => d }; } };
+const SILENT = wav(new Float32Array(8000*60), 8000);
+const minute = new Float32Array(48000*60);
+for (let b = 0; b*BEAT < 59; b++) minute.set(makeSound(fake, 0, b % 4 ? 1 : 0).getChannelData(0), Math.round((b*BEAT + .05)*48000));
+const RECORDING = wav(minute, 48000);
+async function play(i) {
+  const way = WAYS[i];
+  if (way.file) { const a = new Audio(RECORDING); a.loop = true; stopNow = () => a.pause(); await a.play(); window.probe = () => a.currentTime; info.textContent = 'recording'; return; }
+  const ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: way.hint }), buffers = [0, 1].map(l => makeSound(ctx, 0, l));
+  const track = way.track ? new Audio(SILENT) : null; if (track) track.loop = true;
+  let timer; stopNow = () => { clearInterval(timer); track?.pause(); ctx.close(); };
+  await Promise.all([ctx.resume(), track?.play()]);
+  window.probe = () => ctx.currentTime;
+  info.textContent = `${ctx.state} ${ctx.sampleRate} Hz, buffer ${((ctx.baseLatency || 0)*1000).toFixed(1)} ms, output ${((ctx.outputLatency || 0)*1000).toFixed(1)} ms`;
+  if (way.bar) {
+    const bar = ctx.createBuffer(1, Math.round(ctx.sampleRate*BEAT*4), ctx.sampleRate), s = ctx.createBufferSource();
+    for (let b = 0; b < 4; b++) bar.getChannelData(0).set(buffers[b ? 1 : 0].getChannelData(0), Math.round(ctx.sampleRate*BEAT*b));
+    s.buffer = bar; s.loop = true; s.connect(ctx.destination); s.start(); return;
+  }
+  let next = ctx.currentTime + .05, beat = 0;
+  const fill = () => { for (; next < ctx.currentTime + way.ahead; next += BEAT, beat++) { const s = ctx.createBufferSource(); s.buffer = buffers[beat % 4 ? 1 : 0]; s.connect(ctx.destination); s.start(next); } };
+  fill(); timer = setInterval(fill, 25);
+}
+list.innerHTML = LABELS.map((l, i) => `<button data-i="${i}" aria-pressed="false">${l}</button>`).join('');
+list.onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const i = +b.dataset.i, same = current === i; stopNow(); stopNow = () => {}; current = same ? null : i; info.textContent = '';
+  document.querySelectorAll('button').forEach((x, k) => x.setAttribute('aria-pressed', k === current));
+  if (!same) play(i).catch(err => { info.textContent = 'Could not play: ' + err.message; });
+};
+</script></body></html>
