@@ -1,12 +1,124 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><title>Sound test</title>
-<meta name="robots" content="noindex"><meta name="viewport" content="width=device-width, initial-scale=1">
-<style>:root{color-scheme:light dark}body{margin:auto;max-width:480px;padding:20px;font:17px/1.4 system-ui}
-button{display:block;width:100%;min-height:64px;margin:12px 0;border:0;border-radius:16px;background:#216bd925;color:inherit;font:600 20px system-ui;touch-action:manipulation}
-button[aria-pressed=true]{background:#216bd9;color:#fff}small{color:gray}</style></head><body>
-<h1>Sound test</h1><p>Tap each number and listen for about 10 seconds. Tap it again to stop. Which ones sound right?</p>
-<div id="list"></div><small id="info"></small>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Metronome test</title>
+<meta name="robots" content="noindex">
+<meta name="apple-mobile-web-app-title" content="Practice Assistant">
+<meta name="claude:search" content="A metronome for violin and viola practice that runs in the browser on phones, tablets and computers. Set the tempo by typing, sliding or picking a marking such as Andante, choose a time signature, subdivision, first-beat accent and one of five click sounds, then press Start. Large blue circles light up on each beat.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{color-scheme:light dark;
+  --brand:#216bd9;                                /* the app's main colour */
+  --bg:light-dark(#fff,#000);--ink:light-dark(#111,#f5f5f7);--soft:light-dark(#66666b,#a1a1a8);
+  --blue:light-dark(#1b5fc4,#7fb0ff);             /* blue text */
+  --tint:light-dark(#dee9fa,#12284a);--grey:light-dark(#efeff1,#242427);
+  --off:light-dark(#e2e2e5,#38383c);--pick:light-dark(#fff,#636369)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.3 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  overflow-x:clip;-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent}
+main{min-height:100%;max-width:480px;margin:auto;padding:12px 20px 0;display:flex;flex-direction:column}
+.panels{flex:1;display:grid;gap:18px;align-content:center}
+.panel{display:grid;gap:18px;align-content:center;grid-template-columns:minmax(0,1fr)}
+button{font:inherit;color:inherit;border:0;margin:0;padding:0 4px;min-height:44px;border-radius:12px;background:var(--grey);
+  cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+
+#lights{height:110px;display:flex;flex-direction:column;justify-content:center;gap:6px}
+#lights div{display:flex;justify-content:center;gap:6px}
+#lights i{flex:0 1 var(--max);aspect-ratio:1;border-radius:50%;background:var(--off)}
+#lights i.first{box-shadow:inset 0 0 0 5px var(--brand)}
+#lights i.on{background:var(--brand)}
+
+.tempo{display:grid;grid-template-columns:56px minmax(0,1fr) 56px;align-items:center}
+.tempo button{height:56px;border-radius:50%;background:var(--tint);color:var(--blue);display:grid;place-items:center;padding:0}
+.tempo label{text-align:center;color:var(--soft)}
+#tempo{display:block;width:100%;border:0;border-radius:16px;padding:0;background:none;color:var(--ink);text-align:center;
+  font:600 88px/1.05 ui-rounded,"SF Pro Rounded",system-ui,Roboto,sans-serif;font-variant-numeric:tabular-nums}
+#tempo:focus{outline:0;background:var(--tint)}
+#slider{width:100%;height:44px;margin:-6px 0;accent-color:var(--brand);touch-action:pan-y}
+
+.four{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+#marks button{background:var(--tint);color:var(--blue);font-size:15px;font-weight:500;line-height:1.2}
+#marks small{display:block;font-size:13px;font-weight:400}
+#meters button{font-size:19px;font-weight:500;white-space:nowrap}
+#meters svg{height:15px;width:12.6px;overflow:visible;vertical-align:-1px;margin:0 2px;fill:currentColor}
+.four button[aria-pressed=true]{background:var(--brand);color:#fff}
+
+.rows{display:grid;grid-template-columns:auto minmax(0,1fr);gap:14px 12px;align-items:center}
+.seg{display:flex;background:var(--grey);border-radius:11px;padding:2px}
+.seg button{flex:1 1 0;min-height:40px;border-radius:9px;background:none;font-size:14px;padding:0 2px}
+.seg button[aria-pressed=true]{background:var(--pick);font-weight:600;box-shadow:0 1px 4px #0003}
+.accent{display:flex;justify-content:space-between;align-items:center;min-height:44px;cursor:pointer}
+#accent{appearance:none;-webkit-appearance:none;margin:0;width:52px;height:32px;border-radius:16px;background:var(--off);cursor:pointer;position:relative;flex:none}
+#accent::after{content:"";position:absolute;inset:2px auto auto 2px;width:28px;height:28px;border-radius:50%;background:#fff;box-shadow:0 1px 4px #0004;transition:translate .15s}
+#accent:checked{background:var(--brand)}#accent:checked::after{translate:20px}
+
+footer{position:sticky;bottom:0;background:var(--bg);padding:12px 0 max(12px,env(safe-area-inset-bottom))}
+#error{margin:0 0 8px;font-size:14px;color:light-dark(#c4271b,#ff8a80)}#error:empty{display:none}
+#start{width:100%;min-height:64px;border-radius:20px;background:var(--brand);color:#fff;font-size:22px;font-weight:600;
+  display:flex;align-items:center;justify-content:center;gap:10px}
+#start svg{width:20px;height:20px;fill:currentColor}
+
+@media(min-width:700px){                          /* tablets, computers, phones on their side */
+  main{max-width:1040px;padding-inline:32px}
+  .panels{grid-template-columns:repeat(2,minmax(0,1fr));gap:48px}
+  footer{width:100%;max-width:480px;margin:auto}
+}
+@media(min-width:700px) and (min-height:600px){
+  .panel{gap:28px}#lights{height:150px;--big:150px}
+  #tempo{font-size:120px}
+}
+@media(max-width:699px) and (max-height:780px){   /* most phones, inside a browser: everything on one screen */
+  main{padding-top:8px}.panels,.panel{gap:9px}.rows{gap:8px 12px}
+  #lights{height:88px;--big:88px}#tempo{font-size:64px}#slider{height:36px}
+  .four button{min-height:40px}.seg button{min-height:36px}.accent{min-height:36px}
+  footer{padding:8px 0}#start{min-height:54px}
+}
+@media(max-height:500px){#lights{height:80px;--big:80px}#tempo{font-size:64px}.panel{gap:10px}#start{min-height:50px}footer{max-width:none;padding:6px 0}}
+@media(prefers-reduced-motion:reduce){#accent::after{transition:none}}
+</style>
+</head>
+<body>
+<div id="tests" class="four" style="max-width:480px;margin:auto;padding:12px 20px 0" role="group" aria-label="Test version"></div>
+<main>
+  <div class="panels">
+    <section class="panel" aria-label="Tempo">
+      <div id="lights" aria-hidden="true"></div>
+      <div class="tempo">
+        <button id="slower" aria-label="Slower"><svg width="22" height="22" viewBox="0 0 22 22" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M3 11h16"/></svg></button>
+        <label><input id="tempo" type="text" inputmode="numeric" autocomplete="off" enterkeyhint="done" aria-label="Tempo"><span id="unit"></span></label>
+        <button id="faster" aria-label="Faster"><svg width="22" height="22" viewBox="0 0 22 22" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M3 11h16M11 3v16"/></svg></button>
+      </div>
+      <input id="slider" type="range" min="30" max="250" aria-label="Tempo slider">
+      <div id="marks" class="four" role="group" aria-label="Tempo markings"></div>
+    </section>
+    <section class="panel" aria-label="Rhythm and sound">
+      <div id="meters" class="four" role="group" aria-label="Time signature"></div>
+      <div class="rows">
+        <span>Subdivision</span><div id="subs" class="seg" role="group" aria-label="Subdivision"></div>
+        <span>Sound</span><div id="sounds" class="seg" role="group" aria-label="Sound"></div>
+      </div>
+      <label class="accent">Accent first beat <input id="accent" type="checkbox" role="switch"></label>
+    </section>
+  </div>
+  <footer>
+    <p id="error" role="alert"></p>
+    <button id="start"></button>
+  </footer>
+</main>
 <script>
+let T = 0;   // 1 no screen lock, 2 no lights, 3 no silent track
+/* ---------- Choices ---------- */
+const MIN = 30, MAX = 250;
+const MARKS = [['Largo',46],['Lento',56],['Adagio',70],['Andante',90],['Moderato',112],['Allegro',132],['Vivace',160],['Presto',184]];
+const METERS = [[2,4],[3,4],[4,4],[5,4],[6,8],[7,8],[9,8],[12,8]];
+const SOUNDS = ['Click','Wood','Beep','Bell','Drum'];
+const subLabels = unit => unit === 8 ? ['Off','16ths','Triplets','32nds'] : ['Off','8ths','Triplets','16ths'];
+
+/* ---------- Sounds: all generated, so there are no audio files ---------- */
 const LENGTHS = [.06,.06,.06,.3,.12];                 // seconds
 const PITCHES = [[1760,1100,800],[900,640,480],[1760,880,660],[2093,1568,1175],[330,240,200]]; // accent, beat, subdivision
 const GAINS = [.9,.55,.25];
@@ -30,48 +142,248 @@ function makeSound(ctx, sound, level) {
   }
   return buffer;
 }
+const makeSounds = ctx => SOUNDS.map((_, s) => GAINS.map((_, level) => makeSound(ctx, s, level)));
 
-const LABELS = ['Sound 1','Sound 2','Sound 3','Sound 4','Sound 5'];
-// 1 as the metronome does now; 2 one looped bar, no booking; 3 booked further ahead; 4 no silent track; 5 plain recording
-const WAYS = [{hint:'interactive',ahead:.12,track:1},{hint:'interactive',bar:1,track:1},{hint:'interactive',ahead:1.5,track:1},{hint:'interactive',ahead:.12,track:0},{file:1}];
-const BEAT = .75, info = document.getElementById('info'), list = document.getElementById('list');
-let current = null, stopNow = () => {};
-if (navigator.audioSession) try { navigator.audioSession.type = 'playback'; } catch {}
-function wav(samples, rate) {
-  const v = new DataView(new ArrayBuffer(44 + samples.length*2)), text = (at, t) => [...t].forEach((c, i) => v.setUint8(at + i, c.charCodeAt(0)));
-  text(0,'RIFF'); v.setUint32(4, 36 + samples.length*2, true); text(8,'WAVEfmt '); v.setUint32(16,16,true); v.setUint16(20,1,true); v.setUint16(22,1,true);
-  v.setUint32(24,rate,true); v.setUint32(28,rate*2,true); v.setUint16(32,2,true); v.setUint16(34,16,true); text(36,'data'); v.setUint32(40,samples.length*2,true);
-  samples.forEach((x, i) => v.setInt16(44 + i*2, x*32767, true));
-  return URL.createObjectURL(new Blob([v], { type: 'audio/wav' }));
-}
-const fake = { sampleRate: 48000, createBuffer: (_, n) => { const d = new Float32Array(n); return { getChannelData: () => d }; } };
-const SILENT = wav(new Float32Array(8000*60), 8000);
-const minute = new Float32Array(48000*60);
-for (let b = 0; b*BEAT < 59; b++) minute.set(makeSound(fake, 0, b % 4 ? 1 : 0).getChannelData(0), Math.round((b*BEAT + .05)*48000));
-const RECORDING = wav(minute, 48000);
-async function play(i) {
-  const way = WAYS[i];
-  if (way.file) { const a = new Audio(RECORDING); a.loop = true; stopNow = () => a.pause(); await a.play(); window.probe = () => a.currentTime; info.textContent = 'recording'; return; }
-  const ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: way.hint }), buffers = [0, 1].map(l => makeSound(ctx, 0, l));
-  const track = way.track ? new Audio(SILENT) : null; if (track) track.loop = true;
-  let timer; stopNow = () => { clearInterval(timer); track?.pause(); ctx.close(); };
-  await Promise.all([ctx.resume(), track?.play()]);
-  window.probe = () => ctx.currentTime;
-  info.textContent = `${ctx.state} ${ctx.sampleRate} Hz, buffer ${((ctx.baseLatency || 0)*1000).toFixed(1)} ms, output ${((ctx.outputLatency || 0)*1000).toFixed(1)} ms`;
-  if (way.bar) {
-    const bar = ctx.createBuffer(1, Math.round(ctx.sampleRate*BEAT*4), ctx.sampleRate), s = ctx.createBufferSource();
-    for (let b = 0; b < 4; b++) bar.getChannelData(0).set(buffers[b ? 1 : 0].getChannelData(0), Math.round(ctx.sampleRate*BEAT*b));
-    s.buffer = bar; s.loop = true; s.connect(ctx.destination); s.start(); return;
+/* ---------- Timing ----------
+   Clicks are booked a moment ahead on the audio clock, so a busy screen or a
+   late timer cannot move them. */
+class Scheduler {
+  constructor(ctx, sounds, settings, startTime) {
+    Object.assign(this, { ctx, sounds, settings, next: startTime, booked: 0, index: 0, part: 0,
+      sub: settings.sub, tempo: settings.tempo, beats: settings.beats, playing: [], onBeat: () => {} });
   }
-  let next = ctx.currentTime + .05, beat = 0;
-  const fill = () => { for (; next < ctx.currentTime + way.ahead; next += BEAT, beat++) { const s = ctx.createBufferSource(); s.buffer = buffers[beat % 4 ? 1 : 0]; s.connect(ctx.destination); s.start(next); } };
-  fill(); timer = setInterval(fill, 25);
+  set(settings) {
+    if (settings.tempo !== this.tempo) {              // keep our place within the beat, so tempo changes glide
+      const from = max(this.ctx.currentTime, this.booked);
+      this.next = from + max(0, this.next - from) * this.tempo/settings.tempo;
+      this.tempo = settings.tempo;
+    }
+    if (settings.beats !== this.beats) { this.beats = settings.beats; this.index = 0; }
+    this.settings = settings;
+  }
+  /** Books every click before `until`. */
+  fill(until) {
+    const { settings: s } = this;
+    while (this.next < until) {
+      let level = 2, beat = -1;
+      if (this.part === 0) {                          // a new subdivision starts on a beat
+        this.sub = s.sub;
+        beat = this.index;
+        level = s.accent && beat === 0 ? 0 : 1;
+        this.index = (beat + 1) % this.beats;
+      }
+      if (this.next >= this.ctx.currentTime) {        // after a long stall, skip what was missed
+        this.play(this.sounds[s.sound][level], this.next);
+        if (beat >= 0) this.onBeat(beat, this.next);
+      }
+      this.booked = this.next;
+      this.part = (this.part + 1) % this.sub;
+      this.next += 60/this.tempo/this.sub;
+    }
+  }
+  play(buffer, time) {
+    this.playing.at(-1)?.gain.gain.setTargetAtTime(0, time, .001);  // a long sound cut short must not pop
+    const source = this.ctx.createBufferSource(), gain = this.ctx.createGain(), item = { source, gain };
+    source.buffer = buffer;
+    source.connect(gain).connect(this.ctx.destination);
+    source.onended = () => { gain.disconnect(); this.playing = this.playing.filter(p => p !== item); };
+    source.start(time);
+    this.playing.push(item);
+  }
+  stop() {
+    const now = this.ctx.currentTime;
+    for (const { source, gain } of this.playing) { gain.gain.cancelScheduledValues(now); gain.gain.setTargetAtTime(0, now, .003); source.stop(now + .03); }
+  }
 }
-list.innerHTML = LABELS.map((l, i) => `<button data-i="${i}" aria-pressed="false">${l}</button>`).join('');
-list.onclick = e => {
-  const b = e.target.closest('button'); if (!b) return;
-  const i = +b.dataset.i, same = current === i; stopNow(); stopNow = () => {}; current = same ? null : i; info.textContent = '';
-  document.querySelectorAll('button').forEach((x, k) => x.setAttribute('aria-pressed', k === current));
-  if (!same) play(i).catch(err => { info.textContent = 'Could not play: ' + err.message; });
-};
-</script></body></html>
+
+/* ---------- State ---------- */
+const $ = id => document.getElementById(id);
+const settings = { tempo: 80, meter: 2, sub: 1, sound: 0, accent: true };
+try {                                                 // last used settings, on this device only
+  const old = JSON.parse(localStorage.getItem('metronome')) || {}, ok = (v, a, b) => Number.isInteger(v) && v >= a && v <= b;
+  if (ok(old.tempo, MIN, MAX)) settings.tempo = old.tempo;
+  if (ok(old.meter, 0, METERS.length - 1)) settings.meter = old.meter;
+  if (ok(old.sub, 1, 4)) settings.sub = old.sub;
+  if (ok(old.sound, 0, SOUNDS.length - 1)) settings.sound = old.sound;
+  if (typeof old.accent === 'boolean') settings.accent = old.accent;
+} catch {}
+const forAudio = () => ({ ...settings, beats: METERS[settings.meter][0] });
+
+function change(part) {
+  Object.assign(settings, part);
+  settings.tempo = min(MAX, max(MIN, settings.tempo));
+  scheduler?.set(forAudio());
+  draw();
+  try { localStorage.setItem('metronome', JSON.stringify(settings)); } catch {}
+}
+
+/* ---------- Playing ---------- */
+const AHEAD = .12;                                    // seconds booked in advance
+let ctx, sounds, speaker, scheduler = null, starting = false, ticker, wakeLock, sleepTimer, latency = 0;
+
+// A worker's timer keeps its pace when the page is in the background.
+try {
+  ticker = new Worker(URL.createObjectURL(new Blob(['let t;onmessage=e=>{clearInterval(t);if(e.data)t=setInterval(()=>postMessage(0),25)}'])));
+  ticker.onmessage = tick;
+  ticker.onerror = plainTimer;
+} catch { plainTimer(); }
+function plainTimer() {                               // if the browser refuses the worker
+  let t;
+  ticker = { postMessage: on => { clearInterval(t); if (on) t = setInterval(tick, 25); } };
+  if (scheduler) ticker.postMessage(1);
+}
+// With the screen off the page may be woken less often, so book further ahead.
+function tick() { scheduler?.fill(ctx.currentTime + (document.hidden ? 1.5 : AHEAD)); }
+
+/* Phones and tablets silence a page when the screen goes off, unless it is
+   playing media. So there a silent track plays alongside the clicks. The clicks
+   themselves never go through it: that made them sound wrong on iPhone. */
+function makeSpeaker() {
+  speaker = null; if (T === 3) return;
+  if (!matchMedia('(pointer:coarse)').matches) return;
+  speaker = new Audio(URL.createObjectURL(silence(300)));
+  speaker.loop = true;
+  speaker.onpause = () => stop();                     // a call, headphones unplugged, or paused from the lock screen
+}
+function silence(seconds) {                           // 16-bit, all zeros
+  const rate = 8000, size = rate*seconds*2, v = new DataView(new ArrayBuffer(44 + size));
+  const text = (at, t) => [...t].forEach((c, i) => v.setUint8(at + i, c.charCodeAt(0)));
+  text(0, 'RIFF'); v.setUint32(4, 36 + size, true); text(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, rate, true); v.setUint32(28, rate*2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); text(36, 'data'); v.setUint32(40, size, true);
+  return new Blob([v], { type: 'audio/wav' });
+}
+function showOnLockScreen(playing) {                  // with Play and Pause, where the phone offers them
+  const media = navigator.mediaSession;
+  if (!media) return;
+  try {
+    media.metadata = new MediaMetadata({ title: 'Metronome', artist: 'Practice Assistant' });
+    media.setActionHandler('play', () => start());
+    media.setActionHandler('pause', () => stop());
+    media.playbackState = playing ? 'playing' : 'paused';
+  } catch {}
+}
+
+async function start() {
+  if (scheduler || starting) return;
+  starting = true; clearTimeout(sleepTimer); $('error').textContent = '';
+  try {
+    // Asks iPhone to play even with the ring switch on silent, where supported.
+    if (navigator.audioSession) try { navigator.audioSession.type = 'playback'; } catch {}
+    if (!ctx || ctx.state === 'closed') {
+      ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
+      sounds = makeSounds(ctx);
+      makeSpeaker();
+      ctx.onstatechange = () => { if (scheduler && ctx.state !== 'running') stop(); };  // a call or another app took over
+    }
+    await Promise.race([Promise.all([ctx.resume(), speaker?.play().catch(() => {})]), new Promise((_, no) => setTimeout(no, 3000, new Error('the browser did not allow it')))]);
+    scheduler = new Scheduler(ctx, sounds, forAudio(), ctx.currentTime + .05);
+    scheduler.onBeat = lightLater;
+    setTimeout(() => { latency = ctx.outputLatency || 0; }, 500);
+    tick(); ticker.postMessage(1); keepAwake(); showOnLockScreen(true);
+  } catch (e) {
+    $('error').textContent = `Couldn't start the sound: ${e.message}. Press Start to try again.`;
+  }
+  starting = false; drawStart();
+}
+function stop() {
+  if (!scheduler) return;
+  scheduler.stop(); scheduler = null; ticker.postMessage(0);
+  sleepTimer = setTimeout(() => { speaker?.pause(); ctx.suspend(); }, 200);
+  wakeLock?.release().catch(() => {}); wakeLock = null;
+  light(-1); drawStart(); showOnLockScreen(false);
+}
+async function keepAwake() {
+  if (T === 1) return;
+  try {
+    const lock = await navigator.wakeLock.request('screen');
+    if (scheduler) wakeLock = lock; else lock.release();
+  } catch {}
+}
+/** Lights each circle when its click is heard, not when it is booked.
+    One timer per beat, and the latency is read only once: checking the audio
+    clock on every frame is suspected of breaking up the sound on iPhone. */
+function lightLater(index, time) {
+  const owner = this;
+  setTimeout(() => { if (scheduler === owner) light(index); }, max(0, time - ctx.currentTime + latency)*1000);
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) tick();                        // keeps playing with the screen off or in another app
+  else if (scheduler) keepAwake();                    // the browser drops the lock when the page is hidden
+});
+
+/* ---------- Screen ---------- */
+// The C and cut C as printed in scores; ordinary fonts lack them.
+const timeSign = cut => ` (<svg viewBox="0 0 .84 1" aria-hidden="true"><path d="M.8.27C.8.1.65 0 .47 0C.2 0 0 .22 0 .5C0 .78.2 1 .47 1C.68 1 .81.86.84.65L.8.64C.76.83.65.95.49.95C.29.95.23.76.23.5C.23.24.29.05.48.05C.57.05.66.09.68.16Z"/><circle cx=".6825" cy=".2675" r=".1175"/>${cut ? '<path d="M.4325-.25h.075v1.5h-.075z"/>' : ''}</svg>)`;
+$('marks').innerHTML = MARKS.map(([name, tempo]) => `<button data-v="${tempo}">${name}<small>${tempo}</small></button>`).join('');
+$('meters').innerHTML = METERS.map(([b, u], i) => `<button data-v="${i}" aria-label="${b}/${u}">${b}/${u}${u === 4 && (b === 2 || b === 4) ? timeSign(b === 2) : ''}</button>`).join('');
+$('subs').innerHTML = [1,2,3,4].map(v => `<button data-v="${v}"></button>`).join('');
+$('sounds').innerHTML = SOUNDS.map((name, i) => `<button data-v="${i}">${name}</button>`).join('');
+
+let typing = false, lightsKey = '', lit = -1;
+function light(beat) {
+  if (T === 2) return;
+  lit = beat;
+  document.querySelectorAll('#lights i').forEach((dot, i) => dot.classList.toggle('on', i === beat));
+}
+function draw() {
+  const [beats, unit] = METERS[settings.meter];
+  const key = beats + '-' + settings.accent;
+  if (key !== lightsKey) {                            // more than six circles go in two rows, so they stay large
+    lightsKey = key;
+    const perRow = beats > 6 ? Math.ceil(beats/2) : beats, dots = Array.from({ length: beats }, (_, i) => `<i${i === 0 && settings.accent ? ' class="first"' : ''}></i>`);
+    $('lights').style.setProperty('--max', beats > 6 ? 'calc(var(--big,110px)/2 - 3px)' : 'var(--big,110px)');
+    $('lights').innerHTML = [dots.slice(0, perRow), dots.slice(perRow)].filter(r => r.length).map(r => `<div>${r.join('')}</div>`).join('');
+    light(lit);
+  }
+  if (!typing) $('tempo').value = settings.tempo;
+  $('slider').value = settings.tempo;
+  $('unit').textContent = (unit === 8 ? '♪' : '♩') + ' per minute';
+  const pressed = (id, value) => $(id).querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.v === value));
+  pressed('marks', settings.tempo); pressed('meters', settings.meter); pressed('subs', settings.sub); pressed('sounds', settings.sound);
+  $('subs').querySelectorAll('button').forEach((b, i) => b.textContent = subLabels(unit)[i]);
+  $('accent').checked = settings.accent;
+}
+function drawStart() {
+  $('start').innerHTML = scheduler ? '<svg viewBox="0 0 20 20"><rect x="2" y="2" width="16" height="16" rx="3"/></svg>Stop' : '<svg viewBox="0 0 20 20"><path d="M4 2.5v15a1 1 0 0 0 1.5.85l12.5-7.5a1 1 0 0 0 0-1.7L5.500 1.650A1 1 0 0 0 4 2.500z"/></svg>Start';
+}
+
+/* ---------- Controls ---------- */
+const choose = (id, name) => $(id).addEventListener('click', e => { const b = e.target.closest('button'); if (b) change({ [name]: +b.dataset.v }); });
+choose('marks', 'tempo'); choose('meters', 'meter'); choose('subs', 'sub'); choose('sounds', 'sound');
+$('slider').addEventListener('input', e => change({ tempo: +e.target.value }));
+$('accent').addEventListener('change', e => change({ accent: e.target.checked }));
+$('start').addEventListener('click', () => scheduler ? stop() : start());
+
+for (const [id, step] of [['slower', -1], ['faster', 1]]) {   // hold to keep changing
+  let timer;
+  const nudge = () => change({ tempo: settings.tempo + step }), end = () => { clearTimeout(timer); };
+  const repeat = () => { nudge(); timer = setTimeout(repeat, 70); };
+  $(id).addEventListener('pointerdown', e => { if (e.button) return; end(); timer = setTimeout(repeat, 450); });
+  for (const x of ['pointerup', 'pointercancel', 'pointerleave', 'blur']) $(id).addEventListener(x, end);
+  $(id).addEventListener('click', nudge);
+  $(id).addEventListener('contextmenu', e => e.preventDefault());
+}
+
+const box = $('tempo');                               // tap the number to type over it
+box.addEventListener('focus', () => { typing = true; box.placeholder = settings.tempo; box.select(); });
+box.addEventListener('input', () => { box.value = box.value.replace(/\D/g, '').slice(0, 3); });
+box.addEventListener('blur', () => { typing = false; change(box.value ? { tempo: +box.value } : {}); });
+box.addEventListener('keydown', e => {
+  if (e.key === 'Escape') box.value = '';
+  if (e.key === 'Enter' || e.key === 'Escape') box.blur();
+});
+document.addEventListener('pointerdown', e => { if (typing && !e.target.closest('.tempo label')) box.blur(); });
+
+document.addEventListener('click', e => { if (e.detail) e.target.closest('button')?.blur(); });
+document.addEventListener('keydown', e => {           // the space bar starts and stops
+  if (e.code !== 'Space' || e.repeat || e.target.closest('button,#accent,#tempo')) return;
+  e.preventDefault(); scheduler ? stop() : start();
+});
+
+draw(); drawStart();
+$('tests').innerHTML = ['A','B','C','D'].map((l, i) => `<button data-i="${i}" aria-pressed="${!i}">${l}</button>`).join('');
+$('tests').onclick = e => { const b = e.target.closest('button'); if (!b) return; stop(); clearTimeout(sleepTimer); if (speaker) { speaker.onpause = null; speaker.pause(); } if (ctx) { ctx.onstatechange = null; ctx.close(); } ctx = null; T = +b.dataset.i;
+  $('tests').querySelectorAll('button').forEach((x, i) => x.setAttribute('aria-pressed', i === T)); };
+</script>
+</body>
+</html>

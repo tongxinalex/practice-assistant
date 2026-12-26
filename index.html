@@ -216,7 +216,7 @@ function change(part) {
 
 /* ---------- Playing ---------- */
 const AHEAD = .12;                                    // seconds booked in advance
-let ctx, sounds, speaker, scheduler = null, starting = false, ticker, wakeLock, sleepTimer, shownBeats = [];
+let ctx, sounds, speaker, scheduler = null, starting = false, ticker, wakeLock, sleepTimer, latency = 0;
 
 // A worker's timer keeps its pace when the page is in the background.
 try {
@@ -237,16 +237,15 @@ function tick() { scheduler?.fill(ctx.currentTime + (document.hidden ? 1.5 : AHE
    themselves never go through it: that made them sound wrong on iPhone. */
 function makeSpeaker() {
   if (!matchMedia('(pointer:coarse)').matches) return;
-  speaker = new Audio(URL.createObjectURL(silence(600)));
+  speaker = new Audio(URL.createObjectURL(silence(300)));
   speaker.loop = true;
   speaker.onpause = () => stop();                     // a call, headphones unplugged, or paused from the lock screen
 }
-function silence(seconds) {
-  const rate = 8000, size = rate*seconds, v = new DataView(new ArrayBuffer(44 + size));
+function silence(seconds) {                           // 16-bit, all zeros
+  const rate = 8000, size = rate*seconds*2, v = new DataView(new ArrayBuffer(44 + size));
   const text = (at, t) => [...t].forEach((c, i) => v.setUint8(at + i, c.charCodeAt(0)));
   text(0, 'RIFF'); v.setUint32(4, 36 + size, true); text(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
-  v.setUint32(24, rate, true); v.setUint32(28, rate, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true); text(36, 'data'); v.setUint32(40, size, true);
-  new Uint8Array(v.buffer, 44).fill(128);
+  v.setUint32(24, rate, true); v.setUint32(28, rate*2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); text(36, 'data'); v.setUint32(40, size, true);
   return new Blob([v], { type: 'audio/wav' });
 }
 function showOnLockScreen(playing) {                  // with Play and Pause, where the phone offers them
@@ -274,9 +273,9 @@ async function start() {
     }
     await Promise.race([Promise.all([ctx.resume(), speaker?.play().catch(() => {})]), new Promise((_, no) => setTimeout(no, 3000, new Error('the browser did not allow it')))]);
     scheduler = new Scheduler(ctx, sounds, forAudio(), ctx.currentTime + .05);
-    shownBeats = [];
-    scheduler.onBeat = (index, time) => shownBeats.push({ index, time });
-    tick(); ticker.postMessage(1); requestAnimationFrame(followBeats); keepAwake(); showOnLockScreen(true);
+    scheduler.onBeat = lightLater;
+    setTimeout(() => { latency = ctx.outputLatency || 0; }, 500);
+    tick(); ticker.postMessage(1); keepAwake(); showOnLockScreen(true);
   } catch (e) {
     $('error').textContent = `Couldn't start the sound: ${e.message}. Press Start to try again.`;
   }
@@ -295,14 +294,12 @@ async function keepAwake() {
     if (scheduler) wakeLock = lock; else lock.release();
   } catch {}
 }
-/** Lights each circle when its click is heard, not when it is booked. */
-function followBeats() {
-  if (!scheduler) return;
-  const heard = ctx.currentTime - (ctx.outputLatency || 0);
-  let beat;
-  while (shownBeats[0]?.time <= heard) beat = shownBeats.shift();
-  if (beat) light(beat.index);
-  requestAnimationFrame(followBeats);
+/** Lights each circle when its click is heard, not when it is booked.
+    One timer per beat, and the latency is read only once: checking the audio
+    clock on every frame is suspected of breaking up the sound on iPhone. */
+function lightLater(index, time) {
+  const owner = this;
+  setTimeout(() => { if (scheduler === owner) light(index); }, max(0, time - ctx.currentTime + latency)*1000);
 }
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) tick();                        // keeps playing with the screen off or in another app
